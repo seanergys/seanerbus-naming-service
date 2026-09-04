@@ -1,0 +1,23 @@
+[
+    {
+        "address": "57499619-8305-44b8-ae52-c75b93d20ff9",
+        "name": {
+            "node": "4",
+            "sensor": "freq"
+        }
+    },
+    {
+        "address": "c70de76e-2157-43c6-b31d-d9aabebe166a",
+        "name": {
+            "node": "5",
+            "sensor": "freq"
+        }
+    },
+    {
+        "address": "09011c23-439b-43f3-bfc5-5558c130d094",
+        "name": {
+            "node": "6",
+            "sensor": "power"
+        }
+    }
+]

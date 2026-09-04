@@ -1,0 +1,3 @@
+[submodule "deps"]
+	path = deps
+	url = git@gitlab.seanergys.fz-juelich.de:software/seanerbus-rs.git
