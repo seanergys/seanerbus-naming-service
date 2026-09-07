@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use seanerbus_client::Connection;
-use seanerbus_msg::message::Message;
+use seanerbus_msg::{message::Message, msg_capnp::ErrorCodeV1};
 use seanerbus_schemas::message::Address;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -79,8 +79,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Message::RegisterResolveReqV1(name, addr) => {
                         if services.iter().any(|service| service.address == addr) {
                             println!("Can not register {}, already registered!", addr);
-                            let (payload_type, payload) = Message::RegisterResolveResV1(
-                                false,
+                            let (payload_type, payload) = Message::ErrorResV1(
+                                1 << 63,
                                 "Service already exists!".to_string(),
                             )
                             .to_capnp()?;
@@ -93,7 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 name: name.into_iter().collect::<HashMap<String, String>>(),
                             });
                             let (payload_type, payload) =
-                                Message::RegisterResolveResV1(true, String::new()).to_capnp()?;
+                                Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new()).to_capnp()?;
 
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         }
@@ -104,12 +104,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                             println!("Deregistering {}", addr);
                             let (payload_type, payload) =
-                                Message::UnregisterResolveResV1(true, String::new()).to_capnp()?;
+                                Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new()).to_capnp()?;
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         } else {
                             println!("Can not deregister {}, does not exist!", addr);
-                            let (payload_type, payload) = Message::UnregisterResolveResV1(
-                                false,
+                            let (payload_type, payload) = Message::ErrorResV1(
+                                1 << 63,
                                 "No service under that address to deregister!".to_string(),
                             )
                             .to_capnp()?;
