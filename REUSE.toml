@@ -5,6 +5,10 @@ version = 1
 path = [
    "README.md",
    ".gitmodules",
+   ".gitignore",
+   "Cargo.lock",
+   "Cargo.toml",
+   "services.json"
    ]
 SPDX-FileCopyrightText = "2026 SEANERGYS Partners <https://seanergys.eu>"
 SPDX-License-Identifier = "MIT"
