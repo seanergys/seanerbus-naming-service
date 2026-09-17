@@ -4,18 +4,18 @@
 
 use seanerbus_client::Connection;
 use seanerbus_msg::{message::Message, msg_capnp::ErrorCodeV1};
-use seanerbus_schemas::message::Address;
+use seanerbus_schemas::message::Entity;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Services {
-    address: Uuid,
+    entity: Uuid,
     name: HashMap<String, String>,
 }
 
-fn get_matching_addresses(name: Vec<(String, String)>, services: &[Services]) -> Vec<Uuid> {
+fn get_matching_entities(name: Vec<(String, String)>, services: &[Services]) -> Vec<Uuid> {
     let mut services = services.to_owned();
     for attr in &name {
         services.retain(|s| {
@@ -26,12 +26,12 @@ fn get_matching_addresses(name: Vec<(String, String)>, services: &[Services]) ->
             }
         });
     }
-    services.into_iter().map(|s| s.address).collect()
+    services.into_iter().map(|s| s.entity).collect()
 }
 
-fn get_name_for_address(addr: Uuid, services: &[Services]) -> Vec<(String, String)> {
+fn get_name_for_entity(entity: Uuid, services: &[Services]) -> Vec<(String, String)> {
     for service in services {
-        if service.address == addr {
+        if service.entity == entity {
             return service
                 .name
                 .clone()
@@ -52,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut conn = Connection::new("localhost:5398").await?;
 
-    conn.register(Address(Uuid::from_u64_pair(0, 0x10ca105)))
+    conn.register(Entity(Uuid::from_u64_pair(0, 0x10ca105)))
         .await?;
 
     while let Some(msg) = conn.read_msg().await? {
@@ -64,7 +64,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Message::ResolveReqV1(name) => {
                         println!("Resolving: {:?}", name);
 
-                        let uuids = get_matching_addresses(name, &services);
+                        let uuids = get_matching_entities(name, &services);
 
                         println!("Resolved To: {:?}", uuids);
                         let (payload_type, payload) = Message::ResolveResV1(uuids).to_capnp()?;
@@ -72,13 +72,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Message::ReverseResolveReqV1(uuid) => {
                         let (payload_type, payload) =
-                            Message::ReverseResolveResV1(get_name_for_address(uuid, &services))
+                            Message::ReverseResolveResV1(get_name_for_entity(uuid, &services))
                                 .to_capnp()?;
                         conn.respond_to(&msg, payload_type, &payload).await?;
                     }
-                    Message::RegisterResolveReqV1(name, addr) => {
-                        if services.iter().any(|service| service.address == addr) {
-                            println!("Can not register {}, already registered!", addr);
+                    Message::RegisterResolveReqV1(name, entity) => {
+                        if services.iter().any(|service| service.entity == entity) {
+                            println!("Can not register {}, already registered!", entity);
                             let (payload_type, payload) = Message::ErrorResV1(
                                 1 << 63,
                                 "Service already exists!".to_string(),
@@ -87,9 +87,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         } else {
-                            println!("Registered {:?} to {}", name, addr);
+                            println!("Registered {:?} to {}", name, entity);
                             services.push(Services {
-                                address: addr,
+                                entity: entity,
                                 name: name.into_iter().collect::<HashMap<String, String>>(),
                             });
                             let (payload_type, payload) =
@@ -98,19 +98,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         }
                     }
-                    Message::UnregisterResolveReqV1(addr) => {
-                        if services.iter().any(|service| service.address == addr) {
-                            services.retain(|service| service.address != addr);
+                    Message::UnregisterResolveReqV1(entity) => {
+                        if services.iter().any(|service| service.entity == entity) {
+                            services.retain(|service| service.entity != entity);
 
-                            println!("Deregistering {}", addr);
+                            println!("Deregistering {}", entity);
                             let (payload_type, payload) =
                                 Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new()).to_capnp()?;
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         } else {
-                            println!("Can not deregister {}, does not exist!", addr);
+                            println!("Can not deregister {}, does not exist!", entity);
                             let (payload_type, payload) = Message::ErrorResV1(
                                 1 << 63,
-                                "No service under that address to deregister!".to_string(),
+                                "No service under that entity to deregister!".to_string(),
                             )
                             .to_capnp()?;
 
