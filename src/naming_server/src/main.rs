@@ -43,6 +43,14 @@ fn get_name_for_entity(entity: Uuid, services: &[Services]) -> Vec<(String, Stri
     Vec::new()
 }
 
+fn write_services(services: &[Services]) -> Result<(), Box<dyn std::error::Error>> {
+    println!("Writing database to services.json");
+
+    let file = std::fs::File::create("services.json")?;
+    serde_json::to_writer_pretty(file, services)?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt::init();
@@ -55,7 +63,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     conn.register(Entity(Uuid::from_u64_pair(0, 0x10ca105)))
         .await?;
 
-    while let Some(msg) = conn.read_msg().await? {
+    let mut sighup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
+
+    loop {
+        let msg = tokio::select! {
+            msg = conn.read_msg() => match msg? {
+                Some(msg) => msg,
+                None => break,
+            },
+            Some(_) = sighup.recv() => {
+                write_services(&services)?;
+                continue;
+            },
+        };
+
         match msg.dp_type {
             seanerbus_schemas::message::MessageType::Request => {
                 let naming_msg = Message::from_capnp(msg.payload_type, &msg.payload)?;
