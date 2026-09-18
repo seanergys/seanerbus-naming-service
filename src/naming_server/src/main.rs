@@ -15,10 +15,14 @@ struct Services {
     name: HashMap<String, String>,
 }
 
-fn get_matching_entities(name: Vec<(String, String)>, services: &[Services]) -> Vec<Uuid> {
-    let mut services = services.to_owned();
+fn get_matching_entities(
+    name: Vec<(String, String)>,
+    services: &[Services],
+) -> (Vec<Uuid>, Vec<Vec<(String, String)>>) {
+    let mut filtered_services = services.to_owned();
+
     for attr in &name {
-        services.retain(|s| {
+        filtered_services.retain(|s| {
             if let Some(v) = s.name.get(&attr.0) {
                 if attr.1 == "*" { true } else { *v == attr.1 }
             } else {
@@ -26,7 +30,26 @@ fn get_matching_entities(name: Vec<(String, String)>, services: &[Services]) -> 
             }
         });
     }
-    services.into_iter().map(|s| s.entity).collect()
+
+    let uuids: Vec<Uuid> = filtered_services.into_iter().map(|s| s.entity).collect();
+
+    let services = services.to_owned();
+    let mut resolved_terms: Vec<Vec<(String, String)>> = Vec::new();
+    for uuid in &uuids {
+        let service = services.iter().find(|x| x.entity == *uuid).unwrap();
+
+        let resolved_terms_for_entity = resolved_terms.push_mut(Vec::new());
+
+        for attr in &name {
+            if attr.1 == "*" {
+                resolved_terms_for_entity.push((
+                    attr.0.to_owned(),
+                    service.name.get(&attr.0).unwrap().to_string(),
+                ));
+            }
+        }
+    }
+    (uuids, resolved_terms)
 }
 
 fn get_name_for_entity(entity: Uuid, services: &[Services]) -> Vec<(String, String)> {
@@ -85,10 +108,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Message::ResolveReqV1(name) => {
                         println!("Resolving: {:?}", name);
 
-                        let uuids = get_matching_entities(name, &services);
+                        let (uuids, resolved_terms) = get_matching_entities(name, &services);
 
-                        println!("Resolved To: {:?}", uuids);
-                        let (payload_type, payload) = Message::ResolveResV1(uuids).to_capnp()?;
+                        println!("Resolved To: {:?}, {:?}", uuids, resolved_terms);
+                        let (payload_type, payload) =
+                            Message::ResolveResV1(uuids, resolved_terms).to_capnp()?;
                         conn.respond_to(&msg, payload_type, &payload).await?;
                     }
                     Message::ReverseResolveReqV1(uuid) => {
@@ -100,21 +124,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Message::RegisterResolveReqV1(name, entity) => {
                         if services.iter().any(|service| service.entity == entity) {
                             println!("Can not register {}, already registered!", entity);
-                            let (payload_type, payload) = Message::ErrorResV1(
-                                1 << 63,
-                                "Service already exists!".to_string(),
-                            )
-                            .to_capnp()?;
+                            let (payload_type, payload) =
+                                Message::ErrorResV1(1 << 63, "Service already exists!".to_string())
+                                    .to_capnp()?;
 
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         } else {
                             println!("Registered {:?} to {}", name, entity);
                             services.push(Services {
-                                entity: entity,
+                                entity,
                                 name: name.into_iter().collect::<HashMap<String, String>>(),
                             });
                             let (payload_type, payload) =
-                                Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new()).to_capnp()?;
+                                Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new())
+                                    .to_capnp()?;
 
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         }
@@ -125,7 +148,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                             println!("Deregistering {}", entity);
                             let (payload_type, payload) =
-                                Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new()).to_capnp()?;
+                                Message::ErrorResV1(ErrorCodeV1::Ok as u64, String::new())
+                                    .to_capnp()?;
                             conn.respond_to(&msg, payload_type, &payload).await?;
                         } else {
                             println!("Can not deregister {}, does not exist!", entity);
