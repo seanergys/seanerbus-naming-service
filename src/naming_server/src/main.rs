@@ -81,7 +81,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut services: Vec<Services> = serde_json::from_reader(file)?;
 
-    let mut conn = Connection::new("localhost:5398").await?;
+    let url = std::env::args().nth(1).unwrap_or_else(|| "localhost:5398".to_string());
+    let mut conn = Connection::new(&url).await?;
 
     conn.register(Entity(Uuid::from_u64_pair(0, 0x10ca105)))
         .await?;
